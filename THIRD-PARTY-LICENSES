@@ -5171,10 +5171,10 @@ Used by:
   quote 1.0.47
   rustversion 1.0.23
   semver 1.0.28
-  serde 1.0.229
-  serde_core 1.0.229
-  serde_derive 1.0.229
-  serde_json 1.0.154
+  serde 1.0.230
+  serde_core 1.0.230
+  serde_derive 1.0.230
+  serde_json 1.0.157
   serde_path_to_error 0.1.20
   syn 2.0.119
   syn 3.0.9
