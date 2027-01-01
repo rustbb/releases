@@ -11,6 +11,7 @@ StateDirectory=rustbb
 Environment=RUSTBB_DATABASE_PATH=/var/lib/rustbb/rustbb.db
 Environment=RUSTBB_BIND=127.0.0.1:8080
 Restart=on-failure
+RestartSec=5
 KillSignal=SIGTERM
 TimeoutStopSec=20
 NoNewPrivileges=yes

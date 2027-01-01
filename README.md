@@ -45,7 +45,8 @@ with the same two options.
 
 ```sh
 sudo install -m 755 rustbb /usr/local/bin/rustbb
-sudo mkdir -p /etc/rustbb && sudo cp env.example /etc/rustbb/env   # then edit it
+sudo mkdir -p /etc/rustbb
+sudo install -m 600 env.example /etc/rustbb/env   # then edit it; it holds secrets
 sudo cp deploy/rustbb.service /etc/systemd/system/
 sudo systemctl enable --now rustbb
 ```
@@ -92,7 +93,7 @@ It keeps the database in the `/var/lib/rustbb` volume and listens on port
 8080:
 
 ```sh
-docker run -d --name rustbb -p 8080:8080 -v rustbb:/var/lib/rustbb \
+docker run -d --name rustbb -p 127.0.0.1:8080:8080 -v rustbb:/var/lib/rustbb \
     --env-file env ofkindness/rustbb:VERSION    # env: the settings from env.example
 docker exec rustbb rustbb user list
 ```
@@ -134,7 +135,7 @@ database. With the systemd unit above, run them the way the service runs,
 not as root, so the database files keep their owner:
 
 ```sh
-sudo systemd-run --pipe --wait --quiet -p DynamicUser=yes -p StateDirectory=rustbb \
+sudo systemd-run --pipe --wait --quiet -p DynamicUser=yes -p User=rustbb -p StateDirectory=rustbb \
     -p EnvironmentFile=/etc/rustbb/env -E RUSTBB_DATABASE_PATH=/var/lib/rustbb/rustbb.db \
     /usr/local/bin/rustbb user list
 ```

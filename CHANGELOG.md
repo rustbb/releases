@@ -6,6 +6,307 @@ rolled back without the backup taken before the upgrade.
 
 A release tag `vX.Y.Z` needs a `## X.Y.Z` section here.
 
+## 0.11.0
+
+Ten more languages and a menu to choose one; search that finds a word
+however it was written, in Chinese and Japanese too; a mark on the topics
+you have posted in, links left where topics moved from, a team page and
+reserved names; limits that keep one post from slowing the forum down; the
+fixes from an internal audit of the whole code; and a ninth internal
+security review.
+
+Migrates the database: migrations 0064 to 0073. It then indexes existing
+posts and titles outside plain English for search again, once, so the
+first start of a large forum takes longer. Before migrating, the forum
+writes a copy of the database beside it ([The automatic
+backup](upgrading.md#the-automatic-backup)). That copy is the way back:
+0.10 refuses the migrated database, so going back means putting the copy
+in place and losing what was posted since ([Going
+back](upgrading.md#going-back)).
+
+### Before you upgrade
+
+- **Check who can read your settings file.** The README in the archives
+  copied it to `/etc/rustbb/env` as anyone on the server may read it, with
+  the bot's token and every other secret in it. If you installed that way,
+  run `sudo chmod 600 /etc/rustbb/env`; if others have accounts on the
+  server, change the secrets too. The packages, the install script and the
+  documentation close the file. The README's `docker run` also opened the
+  forum's port to the network, past the web server in front: publish
+  `127.0.0.1:8080:8080` instead.
+- **A switch is on, off or refused.** `RUSTBB_TRUST_PROXY=true` was read
+  as off, without a word, and rate limits then took every visitor for
+  one. `RUSTBB_TRUST_PROXY`, `RUSTBB_UPDATE_CHECK` and
+  `RUSTBB_SHOW_VERSION` take `true`, `yes`, `on` and their opposites
+  besides `1` and `0`, and the forum does not start with anything else,
+  such as `"1"` with its quotes in a file for Docker's `--env-file`: run
+  the new version's `rustbb check` with the forum's settings first.
+- **No migration under a running forum.** A `rustbb` command run with a
+  newer binary migrated the database even while the older forum was still
+  running, so what that forum went on writing missed what the migration
+  added. The command refuses now: restart the forum with the new version
+  first. It notices a running forum from 0.10.0 on; restart or stop an
+  older one before running any command of the new version. The systemd
+  unit waits five seconds before it starts the forum again.
+- **Commands beside a running forum, with systemd.** The documented
+  `systemd-run` commands left out `-p User=rustbb`, so one run while the
+  forum was running took `/var/lib/rustbb` away from it. They have it now:
+  update your alias or script, and see
+  [After a command without the user](command-line.md#after-a-command-without-the-user)
+  if you ran one the old way.
+- **A copy of the database signs nobody in.** Sessions, and the codes
+  administrators make, are kept as hashes. Those there now go on working, so a copy made
+  before the upgrade, the one the upgrade itself makes too, can still sign
+  in as whoever has not signed out since: delete the old copies you do not
+  need.
+  `rustbb restore` ends the sessions the copy holds, so everyone signs in
+  again, and removing a way to sign in ends the member's other sessions.
+
+### Languages and search
+
+- **Ten more languages, in beta:** Arabic, Chinese (Simplified), French,
+  Hebrew, Hindi, Japanese, Korean, Persian, Spanish and Turkish, besides
+  English and Russian: every page, email and bot message, with each
+  language's own plurals. Arabic, Hebrew and Persian pages are laid out
+  right to left, and what members write keeps its own direction on any
+  page. They are machine-written and were checked by translating them back
+  into English, but nobody fluent has read them yet: the menus say
+  "(beta)" until someone has. Browsers that ask for any Chinese get the
+  Simplified, until a Traditional catalog exists.
+- **Visitors choose their language.** A menu at the foot of every page
+  lets a visitor who isn't signed in pick a language, kept in the
+  `rustbb_language` cookie for a year. Without a choice, the page follows
+  the browser's languages, but the forum's own wins whenever the browser
+  names it. Members choose under Settings, as before. A new setting,
+  **Keep the whole forum in its language** (`rustbb settings set
+  one-language on`), holds every page, feed and bot message to the forum's
+  language and hides both choices. See
+  [Languages](configuration.md#languages).
+- **Punctuation as each language writes it.** Pages, email and bot
+  messages put a narrow space before a colon in French and full-width marks in
+  Chinese and Japanese, and join names with the Arabic or Persian comma.
+  Brackets are full-width in Chinese and Japanese too, and sentences end
+  with 。 there and with । in Hindi.
+- **The moderation log in one language.** A ban's length, a forum's
+  moderators and groups, and whom a message to members reached were
+  written in English on every forum, and what a removed spammer had written
+  in the remover's language; new entries are in the forum's language, like
+  the rest of the log's details.
+- **Two bot messages in the forum's language.** The one to whoever asked to
+  join, once approved, and the one telling the administrator that someone
+  asks were always in English.
+- **"Not found" in a member's language.** The page for an address the
+  forum has no page for came in the visitor's language even to a signed-in
+  member who had chosen another. It now follows the member's choice, like
+  every other page.
+- **Browsers named without English.** Sessions and passkeys are called
+  "Firefox (Linux)", not "Firefox on Linux".
+- **Limits counted in characters.** The title of a topic or a private
+  conversation, the name of a forum or a category, a broadcast's subject
+  and "About me" were measured in bytes, so in Russian, Arabic, Hindi or
+  Chinese they were refused at a half or a third of the length allowed.
+  They now count characters, and so does an import that shortens such
+  text.
+- **Names separated by any comma.** A list of usernames or groups can be
+  typed with the comma of an Arabic, Persian, Chinese or Japanese
+  keyboard; before, only the Latin one separated names.
+- **Persian half-spaces in names.** A display name and a profile field can
+  hold the zero-width non-joiner between two letters of the Arabic script,
+  as `علی‌رضا` is written; it was refused as an invisible character. Names
+  with and without it still count as one.
+- **Search finds a word however it was written.** Arabic is found with
+  or without its vowel marks and tatweel, whichever form of alef it was
+  written with, and with `ى` or `ي`, `ة` or `ه`; Persian with Persian or
+  Arabic letters and with or without the zero-width non-joiner; Hebrew
+  with or without its points; Japanese in fullwidth letters or halfwidth
+  katakana; Turkish with `ı` or `i`, so "SIK" finds "sık"; and Arabic
+  and Persian digits as 0 to 9. Hindi words, and
+  others with vowel signs, are no longer cut apart at them, so a word
+  finds the words it starts. On a large forum, the first start after
+  upgrading reads every post outside plain English once.
+- **Search in Chinese and Japanese.** Words in text written without
+  spaces are found by their pairs of characters, and so are words in
+  other scripts written up against them. On a large forum with much of
+  such text, the first start after upgrading takes a little longer.
+- **Phrases in curly quotes.** Search keeps “words in quotes” together
+  whichever quotes were typed: straight, curly or fullwidth, as Chinese
+  keyboards type them, or « », as French and Persian ones do.
+- **A limit on searching.** Many searches at once could hold every
+  connection to the database and slow all other pages. Two run at a time
+  now, one for each member or visitor's network, and the rest wait their
+  turn; each can make 30 a minute. Past that, or after five seconds' wait,
+  the page asks to slow down. The list of unanswered topics no longer counts every
+  topic's posts.
+
+### Posts and topics
+
+- **Topics you have posted in** are marked "You posted" on a forum's page,
+  in New posts and in Unanswered. Each member sees only their own mark.
+- **A link where a moved topic was.** Moving a topic, or several at once,
+  can leave a link to it in the forum it was in, for a day, a week, a
+  month or for good. The forum's page lists them under its topics, only
+  to those who may read the forum the topic is in now.
+- **Quotes kept between a topic's pages.** Quoting a post didn't save the
+  reply's draft, so going to the topic's next page before typing anything
+  lost the quote. It is saved at once now, and what was typed just before
+  leaving a page is saved too.
+- **Limits how deeply a post's quotes and lists can nest.** Up to 32
+  levels show, and up to 32 of formatting in one text; what is deeper is
+  shown at the last level, with all its text. HTML typed in a post that
+  nests over 160 levels deep, or would make a page many times longer than
+  the post, is shown as it was typed. Posts take less time to show for
+  it, and so do long ones on a forum that censors words. What was written
+  is kept as it was.
+- **Limits the empty cells a table is filled in with.** A row shorter
+  than its table's header is filled up with empty cells, as before. A post
+  whose tables would need far more of them than its length accounts for
+  shows its tables as they were typed, with all their text, so a short
+  post no longer makes a very large page. Tables whose rows are whole show
+  as before, however large.
+- **Spoilers in more places.** `>!text!<` hides its text also at the start
+  of a line that goes on with a paragraph (indented by four spaces, or
+  after `10.`), and a spoiler quote may start with `<`, as in `>!<3 you`,
+  which was shown before. Marks next to something that is nearly HTML or a
+  link no longer turn it into one, which could show the spoiler after it.
+- **A spoiler after an unusual line ending shows properly.** In text whose
+  lines end with a lone carriage return, `>!` at the start of a line could
+  show a stray character inside inline code. Browsers don't send such
+  text.
+- **Only the forum's own images show in posts, more strictly.** HTML
+  left open in a post could still help show an image that the forum had
+  not placed there. It gave no access to files a reader could not already
+  open.
+- **Live updates no longer stall the browser.** In Chrome, a page kept
+  for the back button kept its live update stream open. Served over
+  HTTP/1.1, where a browser opens at most six connections to one site, the
+  forum stopped answering a visitor after a few pages, for about a minute,
+  until Chrome dropped the kept pages. A page now closes its stream when it
+  is left, and opens it again when the back button brings it back. Behind a
+  web server that speaks HTTP/2 to browsers, as most HTTPS setups do, it
+  didn't happen.
+- **Big boards.** A forum page read and sorted all of the forum's topics to
+  show 25, a topic page counted an author's posts again for each of them,
+  and the front page counted the whole board twice. Migration 0067 adds an
+  index for the first.
+
+### Members and moderation
+
+- **A team page.** `/team`, linked from the member list, names the
+  administrators and moderators, and the forums of those who moderate only
+  some, as far as the reader may see them. Visitors see it when they see
+  the member list. phpBB's old team addresses lead to it.
+- **Reserved names.** Administrators can list names, such as "support",
+  that nobody can register or take as a display name, nor anything that
+  looks the same (Admin, Settings, Reserved names). Members who have such
+  a name keep it. The list is empty until you fill it.
+- **Names that look taken.** A display name with an accent typed as a
+  mark of its own, after a dot or next to another mark, could look like
+  another member's and still be accepted. Such names now count as one.
+  Members who already have two such names keep them.
+- **Codes for administrators' accounts.** Only the operator, on the
+  server, makes a recovery or claim code for an account that is or once
+  was an administrator's: an administrator could take the role from
+  another, use a code to sign in as them, and give the role back. Making a
+  member an administrator ends a code another administrator made for them.
+  Nor can they view the forum as someone who once was an administrator.
+  Of those who lost the role before this version, the forum knows the ones
+  who used it, by the moderation log.
+- **Two things at once.** An edit with images was still saved when a
+  moderator had meanwhile locked, moved or deleted the topic; deleting an
+  own topic or poll could take a reply or a vote that came at that moment;
+  a new logo could undo what `rustbb settings set` had just set; and a
+  member could be removed as a spammer while being made a moderator.
+- **Words shown where they should not be.** Censored words in the titles
+  that warnings link to; a blocked member's last message, in the list of
+  conversations of several; and in a data export, the text of polls the
+  member voted in and may no longer read. Deleting an account clears what
+  the moderation log kept of moderators' notes about it.
+- **Tables with buttons fit a phone.** On a narrow screen, the tables of
+  Admin → Users, Bans, Invitations, Invitation requests, Ranks,
+  Categories & forums and a group's members, of the moderators' Deleted
+  topics, and of a member's Settings → Sessions and Sign-in were cut off
+  at the right, so a phone couldn't reach the Ban or End button. Below
+  640 pixels wide each row is now a card, its cells one under another,
+  each under its column's name if it has one; wider, a table that still
+  doesn't fit scrolls sideways. A custom stylesheet finds these tables
+  by the new `cards` class.
+- Removing a conversation from one's list warned that it is deleted
+  "once you both remove it". A group conversation is deleted only once
+  every member has removed it, and the warning, in every language, and
+  the moderation and privacy pages now say so.
+
+### Security
+
+- **A ninth internal security review**, over what came after 0.10: erased
+  posts' words leave the search index, and so later backups, at once;
+  restoring a backup also ends the one-time codes in it, so members who
+  have not claimed an imported account yet need new ones; a form begun
+  before a ban, a demotion or a sign-out is refused when its end comes
+  after; one message form could keep the server busy looking up one name;
+  topic titles are one line; and smaller fixes, listed in
+  [Security](security.md). SQLite's own tools need version 3.42 or newer
+  to read the database's search tables from now on.
+- **Telegram logins made elsewhere.** A site could send a visitor to the
+  forum's sign-in page and then to a login of its own, which signed them in
+  to someone else's account. A login counts only from the page it was
+  started on.
+- **Smaller passkey requests.** Passkey sign-in, sign-up and adding a
+  passkey take requests of 16 KB at most, not 2 MB, and read only the
+  fields they use. The largest passkey a browser can make takes under 7 KB.
+  These requests come before anyone has signed in, so a flaw in reading
+  JSON, like the one 0.10.1 fixed, has much less to work with. A larger
+  request is refused with 413 Payload Too Large.
+- Starting to sign in with a provider, and adding a passkey, are limited
+  like the other ways in: one visitor could end other people's sign-ins
+  under way. Starting with a provider, a passkey or an email link is also
+  limited for an IPv6 visitor's whole /48.
+- An address with something after a `+` counts as the same mailbox in the
+  limit on confirmation messages.
+- **ammonia** 4.2.5 to 4.2.9, for two advisories. RUSTSEC-2026-0716: a
+  `javascript:` link let through when `<math>` and `<set>` are allowed with
+  `href` on `<set>`. RustBB allows only ammonia's default tags, which
+  include neither. RUSTSEC-2026-0756: a panic on deeply nested CSS in a
+  `style` attribute, where that attribute is allowed and filtered. RustBB
+  removes it. So no release is affected.
+
+### Running a forum
+
+- **Restoring with the secret key.** `rustbb restore --identity -` reads
+  the key from standard input, since the service user can't read a file
+  only you can. Restoring in [Docker](docker.md#restoring-a-backup) is
+  documented too.
+- **Restoring over a damaged database.** `rustbb restore` refused when the
+  forum's own database was too damaged to copy. It moves the old
+  database's files aside as they are now, which also takes less room. A
+  copy made by hand together with its `-wal` file is restored with what
+  that file holds.
+- **Backups that failed half way.** A backup that could not copy the
+  uploads still counted as made: no new try for a day, and it was sent
+  off-site. It does not now, and is tried again an hour later; one upload
+  that cannot be read does not keep the others from being copied.
+- **Copies cut short.** A `rustbb backup PATH` that was stopped left a cut-off
+  file under the backup's name, and so could the copy before a migration;
+  now the name comes last. Uploads and their backups are on disk
+  before anything relies on them. An import
+  that cannot write a file stops instead of leaving it out, and a database
+  too big for the off-site bucket no longer keeps the uploads from it.
+- `rustbb backup` with a wrong `RUSTBB_DATABASE_PATH` says there is no
+  database there, instead of making an empty one and backing that up.
+- **Off-site copies that stopped.** `rustbb check` warns when the newest
+  copy in the bucket is more than two days old, and
+  `rustbb_backup_offsite_time_seconds` is there soon after a start, from
+  the newest copy in the bucket, not only once a copy has been sent.
+- **The same message every minute on a full disk.** A notification went out
+  before the forum noted that it had, so while nothing could be written it
+  was sent again and again. The try is noted first now, and nothing is sent
+  when it cannot be; a message whose outcome is lost is sent at most five
+  times, further and further apart.
+- **Log lines apart from a command's output.** Commands other than `serve`
+  log to standard error, so a warning no longer lands in the middle of what
+  `rustbb user export` or another command prints.
+- **The install script** no longer puts an older release in the place of a
+  newer one unless `--version` names it.
+
 ## 0.10.1
 
 A security fix: one request could stop a forum (below). Does not migrate
